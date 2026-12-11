@@ -4,7 +4,7 @@ Tags: translation, multilingual, language switcher, front-end translation
 Requires at least: 6.4
 Tested up to: 6.7
 Requires PHP: 7.4
-Stable tag: 1.0.3
+Stable tag: 1.0.4
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -67,6 +67,10 @@ Non. La v1.0.0 ne nécessite aucune clé Google Cloud, DeepL, Microsoft
 Translator ni aucun abonnement.
 
 == Changelog ==
+
+= 1.0.4 =
+* Termes protégés : un nom protégé (ex. une signature) ne s'affiche plus jamais sous forme de code (« __SIMPLETRAD_TERM_0__ ») quand le moteur du navigateur abîme le marqueur.
+* Les termes protégés ne sont reconnus que comme mots entiers (« Concept » ne protège plus « conception »).
 
 = 1.0.3 =
 * Retour à la langue source mémorisé : la détection automatique ne rebascule plus en anglais à la page suivante.

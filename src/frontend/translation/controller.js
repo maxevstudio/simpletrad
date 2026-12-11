@@ -4,7 +4,14 @@ import {
 	applyTranslation,
 	restoreOriginals,
 } from './dom-walker';
-import { protectTerms, restoreTerms } from './protect-terms';
+import {
+	protectTerms,
+	restoreTerms,
+	hasTranslatableContent,
+	hasLeftoverMarker,
+	joinSegments,
+	collectSegmentTexts,
+} from './protect-terms';
 import { applyCasePattern, normalizeEngineCasing } from './case-utils';
 
 const MUTATION_DEBOUNCE_MS = 200;
@@ -161,15 +168,20 @@ export class TranslationController {
 		const protectedEntries = texts.map( ( text ) =>
 			protectTerms( text, this.config.protectedTerms || [] )
 		);
-		const textsToTranslate = protectedEntries.map(
-			( entry ) => entry.text
-		);
-
-		let translated;
-
-		try {
-			translated = await resolved.engine.translateBatch(
-				textsToTranslate,
+		// Strings made only of protected terms (a signature "Nizar", a
+		// brand) or of punctuation never go to the engine.
+		const pending = protectedEntries
+			.map( ( entry, index ) => index )
+			.filter( ( index ) =>
+				protectedEntries[ index ].segments.some(
+					( segment ) =>
+						! segment.protected &&
+						hasTranslatableContent( segment.text )
+				)
+			);
+		const translate = ( batch ) =>
+			resolved.engine.translateBatch(
+				batch,
 				this.config.sourceLanguage,
 				targetLanguage,
 				( ratio ) =>
@@ -179,6 +191,50 @@ export class TranslationController {
 						progress: ratio,
 					} )
 			);
+
+		// Starts as the source text: whatever cannot be translated cleanly
+		// stays in the source language rather than showing broken text.
+		let translated = texts.slice();
+
+		try {
+			const results = pending.length
+				? await translate(
+						pending.map(
+							( index ) => protectedEntries[ index ].text
+						)
+				  )
+				: [];
+			const broken = [];
+
+			pending.forEach( ( index, position ) => {
+				const restored = restoreTerms(
+					results[ position ],
+					protectedEntries[ index ].restoreMap
+				);
+
+				if ( null === restored ) {
+					broken.push( index );
+				} else {
+					translated[ index ] = restored;
+				}
+			} );
+
+			// A marker did not survive the engine: translate only the
+			// pieces between the protected terms, so neither the terms nor
+			// any marker reach the engine, then glue everything back.
+			// If that fails too, those strings keep their source text.
+			if ( broken.length && requestId === this.requestId ) {
+				try {
+					translated = await this.translateSegments(
+						broken,
+						protectedEntries,
+						translated,
+						translate
+					);
+				} catch ( fallbackError ) {
+					// `translated` still holds the source text for them.
+				}
+			}
 		} catch ( error ) {
 			// Browser gesture/permission errors, network errors, etc. must
 			// never break the page: keep whatever was already displayed.
@@ -199,19 +255,58 @@ export class TranslationController {
 		}
 
 		texts.forEach( ( text, index ) => {
-			const restored = restoreTerms(
-				translated[ index ],
-				protectedEntries[ index ].restoreMap
-			);
-			const finalText = applyCasePattern(
+			let finalText = applyCasePattern(
 				text,
-				normalizeEngineCasing( text, restored )
+				normalizeEngineCasing( text, translated[ index ] )
 			);
+
+			// Last resort: never display a marker or engine debris, the
+			// source text is better than a broken one.
+			if ( hasLeftoverMarker( finalText, text ) ) {
+				finalText = text;
+			}
 
 			applyTranslation( groups.get( text ), finalText );
 		} );
 
 		return true;
+	}
+
+	/**
+	 * Fallback for strings whose markers the engine mangled: translates the
+	 * plain pieces between protected terms in one batch and rebuilds each
+	 * string around its untouched terms. A string still failing keeps its
+	 * source text.
+	 *
+	 * @param {number[]} indexes    Indexes of the strings to redo.
+	 * @param {Array}    entries    Results of `protectTerms()`, by index.
+	 * @param {string[]} translated Current results, by index.
+	 * @param {Function} translate  `( texts ) => Promise<string[]>`.
+	 * @return {Promise<string[]>} Updated results.
+	 */
+	async translateSegments( indexes, entries, translated, translate ) {
+		const result = translated.slice();
+		const pieces = collectSegmentTexts(
+			indexes.map( ( index ) => entries[ index ] )
+		);
+		const pieceTranslations = pieces.length
+			? await translate( pieces )
+			: [];
+		const lookup = new Map(
+			pieces.map( ( piece, position ) => [
+				piece,
+				pieceTranslations[ position ],
+			] )
+		);
+
+		indexes.forEach( ( index ) => {
+			result[ index ] = joinSegments(
+				entries[ index ].segments,
+				( text ) => lookup.get( text )
+			);
+		} );
+
+		return result;
 	}
 
 	/**

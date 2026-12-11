@@ -4,6 +4,27 @@ Toutes les modifications notables de SimpleTrad sont documentées dans ce
 fichier. Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/)
 et le projet respecte le [Semantic Versioning](https://semver.org/lang/fr/).
 
+## [1.0.4] — Termes protégés fiables
+
+### Corrigé
+
+- Un terme protégé ne s'affiche plus sous forme de code. Le traducteur de
+  Chrome « traduisait » le marqueur `__SIMPLETRAD_TERM_0__` (en italien :
+  `__SEMPLETRAD_TERM_0___`) et la restauration ne le retrouvait plus : une
+  signature « Nizar Boubaker » sortait « __SEMPLETRAD_TERM_0___ BOUBAKER ».
+  - Le marqueur est désormais sans lettres (`{0}`), et des termes voisins
+    (« Aero Concept Universal ») n'en forment qu'un.
+  - La restauration tolère espaces et crochets doublés ou changés, et vérifie
+    que chaque marqueur revient une seule fois.
+  - Si un marqueur est perdu ou abîmé, le texte est découpé autour des termes
+    protégés et seuls les morceaux entre eux sont traduits : le moteur ne voit
+    ni les termes ni aucun marqueur. Si cela échoue aussi, le texte source est
+    gardé pour ce nœud. Aucun code n'est jamais affiché.
+  - Un texte fait uniquement de termes protégés (un nom, une marque) n'est plus
+    envoyé au moteur.
+- Les termes protégés ne sont reconnus que comme mots entiers : « Concept »
+  ne coupe plus « conception ».
+
 ## [1.0.3] — Changement de langue fiable et mises à jour automatiques
 
 ### Corrigé

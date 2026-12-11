@@ -57,6 +57,124 @@ describe( 'TranslationController translation pipeline', () => {
 		expect( sentTexts[ 0 ] ).not.toContain( 'Maxev' );
 	} );
 
+	describe.each( [
+		[
+			'en',
+			{
+				'Merci à': 'Thanks to',
+				'pour son accueil': 'for his welcome',
+				'Coach de boxe': 'Boxing coach',
+			},
+		],
+		[
+			'it',
+			{
+				'Merci à': 'Grazie a',
+				'pour son accueil': 'per la sua accoglienza',
+				'Coach de boxe': 'Allenatore di boxe',
+			},
+		],
+	] )( 'markers mangled by the engine (%s)', ( language, dictionary ) => {
+		// Mimics Chrome's on-device engine on the real site: markers come
+		// back "translated" (SIMPLE → SEMPLE, extra underscores) or lost.
+		const manglingEngine = ( texts ) =>
+			Promise.resolve(
+				texts.map( ( text ) => {
+					let output = text.replace(
+						/\{\d+\}/g,
+						'__SEMPLETRAD_TERM_0___'
+					);
+					Object.entries( dictionary ).forEach( ( [ from, to ] ) => {
+						output = output.replace( from, to );
+					} );
+					return output;
+				} )
+			);
+
+		it( 'displays the signature "Nizar Boubaker", never code', async () => {
+			document.body.innerHTML =
+				'<cite>Nizar Boubaker</cite><p>Merci à Nizar pour son accueil</p>';
+			fakeTranslateBatch.mockImplementation( manglingEngine );
+
+			const controller = makeController( {
+				protectedTerms: [ 'Aero', 'Concept', 'Universal', 'Nizar' ],
+			} );
+			await controller.translateRoot( document.body, language );
+
+			expect( document.querySelector( 'cite' ).textContent ).toBe(
+				'Nizar Boubaker'
+			);
+			expect( document.querySelector( 'p' ).textContent ).toBe(
+				`${ dictionary[ 'Merci à' ] } Nizar ${ dictionary[ 'pour son accueil' ] }`
+			);
+			expect( document.body.textContent ).not.toMatch( /TRAD|TERM|\{/ );
+
+			// The fallback never sends a protected term or a marker.
+			const [ fallbackTexts ] = fakeTranslateBatch.mock.calls[ 1 ];
+			fallbackTexts.forEach( ( text ) => {
+				expect( text ).not.toMatch( /Nizar|\{/ );
+			} );
+		} );
+
+		it( 'never sends a string made only of protected terms', async () => {
+			document.body.innerHTML =
+				'<span>Aero Concept Universal</span><p>Coach de boxe</p>';
+			fakeTranslateBatch.mockImplementation( manglingEngine );
+
+			const controller = makeController( {
+				protectedTerms: [ 'Aero', 'Concept', 'Universal' ],
+			} );
+			await controller.translateRoot( document.body, language );
+
+			expect( fakeTranslateBatch.mock.calls[ 0 ][ 0 ] ).toEqual( [
+				'Coach de boxe',
+			] );
+			expect( document.querySelector( 'span' ).textContent ).toBe(
+				'Aero Concept Universal'
+			);
+		} );
+
+		it( 'keeps the source text if the fallback fails too', async () => {
+			document.body.innerHTML = '<p>Merci à Nizar pour son accueil</p>';
+			fakeTranslateBatch
+				.mockImplementationOnce( manglingEngine )
+				.mockRejectedValueOnce( new Error( 'engine down' ) );
+
+			const controller = makeController( {
+				protectedTerms: [ 'Nizar' ],
+			} );
+			await controller.translateRoot( document.body, language );
+
+			expect( document.body.textContent ).toBe(
+				'Merci à Nizar pour son accueil'
+			);
+		} );
+	} );
+
+	it( 'keeps the sentence whole when the engine preserves the marker', async () => {
+		document.body.innerHTML = '<p>Merci à Nizar pour son accueil</p>';
+		fakeTranslateBatch.mockImplementation( ( texts ) =>
+			Promise.resolve(
+				texts.map( ( text ) =>
+					text
+						.replace( 'Merci à', 'Grazie a' )
+						.replace( 'pour son accueil', 'per la sua accoglienza' )
+				)
+			)
+		);
+
+		const controller = makeController( { protectedTerms: [ 'Nizar' ] } );
+		await controller.translateRoot( document.body, 'it' );
+
+		expect( fakeTranslateBatch ).toHaveBeenCalledTimes( 1 );
+		expect( fakeTranslateBatch.mock.calls[ 0 ][ 0 ] ).toEqual( [
+			'Merci à {0} pour son accueil',
+		] );
+		expect( document.body.textContent ).toBe(
+			'Grazie a Nizar per la sua accoglienza'
+		);
+	} );
+
 	it( 'forces the translated output back to uppercase when the source was fully uppercase', async () => {
 		document.body.innerHTML = '<button>RÉSERVER MAINTENANT</button>';
 		fakeTranslateBatch.mockResolvedValue( [ 'book now' ] );
