@@ -61,6 +61,7 @@ Traduction visuelle dans le DOM du visiteur
 - **Exclusions** : sélecteurs CSS additionnels à ne jamais traduire.
 - **Termes protégés** : marques, noms propres ou expressions jamais
   traduits (voir plus bas).
+- **Glossaire** : traductions imposées, par langue (voir plus bas).
 
 Tout est stocké dans une unique option WordPress structurée
 (`simpletrad_settings`). **Aucune traduction n'est jamais stockée** — voir
@@ -162,6 +163,23 @@ la **casse exacte réellement présente dans le DOM** à cet endroit (pas
 forcément celle saisie dans les réglages), afin que le rendu final reste
 cohérent avec le reste de la phrase.
 
+## Glossaire
+
+Impose la traduction des textes courts isolés, où le navigateur manque de
+contexte (« La Carte » → « The map »). Une zone par langue, une ligne par
+texte :
+
+```
+La Carte = Menu
+Chambre Familiale = Family room
+Envoyer = Send
+Réserver une chambre = Book a room
+```
+
+Une entrée s'applique quand elle est **tout** le texte d'un élément (bouton,
+menu, titre), jamais au milieu d'une phrase. Majuscules, espaces et forme de
+l'apostrophe sont ignorés. Le glossaire passe avant les termes protégés.
+
 ## Conservation de la casse (majuscules)
 
 Les moteurs de traduction normalisent parfois la casse (« Découvrir nos
@@ -207,34 +225,39 @@ modifiés : liens externes, `mailto:`, `tel:`, `javascript:`, ancres pures
 (`#section`), URLs `/wp-admin/`, `/wp-login.php`, `/wp-json/`, liens de
 déconnexion (`action=logout`) et fichiers téléchargeables.
 
-## Moteurs de traduction
+## Une solution par navigateur
 
-Voir [AUDIT.md](AUDIT.md) pour l'audit technique complet (spécifications,
-navigateurs testés, licences).
+| Navigateur | Au clic sur une langue |
+| --- | --- |
+| Chrome ordinateur ≥ 138, Edge ≥ 148 | La page se traduit sur place |
+| Chrome Android ≥ 161, appareils compatibles | La page se traduit sur place |
+| Safari (iPhone, iPad, Mac) | Un guide montre le menu de la page, puis « Traduire » |
+| Firefox, autres navigateurs | Un guide montre le menu du navigateur, puis « Traduire » |
+| Page ouverte dans Instagram, Facebook… | Un guide invite à ouvrir la page dans le navigateur habituel |
 
-| Moteur | Statut | Navigateurs |
-| --- | --- | --- |
-| **Translator API native** (`NativeBrowserTranslator`) | Pleinement fonctionnel | Chrome/Chromium desktop ≥ 138, contexte HTTPS |
-| **Fallback WebAssembly auto-hébergé** (`WasmTranslationFallback`) | Interface fonctionnelle, aucun modèle embarqué par défaut | Dépend du moteur auto-hébergé par l'administrateur (voir ci-dessous) |
+Safari et Firefox savent traduire une page, mais **aucun site ne peut lancer
+leur traduction** : voir les preuves dans [AUDIT.md](AUDIT.md). Le guide
+s'affiche aussi si la traduction échoue : un clic n'est jamais sans effet. Il
+n'apparaît jamais sans clic.
 
-SimpleTrad ne bundle **aucun** modèle de traduction ni moteur WASM par
-défaut : les modèles de qualité suffisante pèsent plusieurs dizaines de Mo par
-paire de langues, ce qui serait incompatible avec l'exigence de légèreté du
-plugin, et leur emplacement de distribution officiel a évolué depuis
-l'archivage de `mozilla/firefox-translations-models` (voir AUDIT.md). Si le
-moteur natif n'est pas disponible dans le navigateur du visiteur, SimpleTrad
-laisse simplement le contenu original affiché — jamais de page cassée, jamais
-de traduction simulée.
+Il est écrit dans la langue choisie (anglais, français, allemand, espagnol,
+italien, néerlandais, portugais, russe ; anglais pour les autres). Couleurs
+modifiables dans le CSS personnalisé :
 
-Pour activer le fallback, un administrateur peut renseigner, dans les
-réglages avancés (`fallback_models_url`), l'URL d'un service auto-hébergé
-respectant ce protocole minimal :
+```css
+.simpletrad-guide { --simpletrad-guide-accent: #7a1f3d; }
+```
+
+Dans Safari et Firefox, la traduction est celle du navigateur : termes
+protégés, glossaire, exclusions et `?lang=` ne s'y appliquent pas.
+
+Un moteur WebAssembly auto-hébergé reste possible (`fallback_models_url`) :
 
 ```
 GET  {url}/manifest.json  →  { "worker": "worker.js", "pairs": ["fr-en", "fr-es"] }
 new Worker({url}/{manifest.worker})
    postMessage({ type: 'translate', id, sourceLanguage, targetLanguage, texts })
-   → onmessage { type: 'result'|'error', id, texts?, error? }
+   → onmessage { id, texts?, error? }
 ```
 
 ## Confidentialité et stockage des données
@@ -297,7 +320,7 @@ npm run lint:css    # Stylelint (config @wordpress/stylelint-config)
 npm run test:unit   # Jest (jsdom) sur les modules de traduction front-end
 ```
 
-Les 55 tests unitaires couvrent notamment : normalisation des locales,
+Les tests unitaires couvrent notamment : normalisation des locales,
 détection de la langue navigateur, éligibilité des liens pour `?lang=`,
 préservation des autres paramètres de requête, collecte des nœuds texte via
 `TreeWalker`, exclusions (`.simpletrad-no-translate`, `translate="no"`,
@@ -322,27 +345,10 @@ simpletrad/
 └── AUDIT.md                     Audit technique des moteurs de traduction
 ```
 
-## Navigateurs testés (au moment de la rédaction)
-
-| Navigateur | Switcher & DOM (TreeWalker/MutationObserver) | Moteur natif Translator API |
-| --- | --- | --- |
-| Chrome/Chromium desktop ≥ 138 | ✅ | ✅ |
-| Chrome Android | ✅ (switcher) | ❌ (non supporté par le navigateur) |
-| Firefox desktop/Android | ✅ (switcher) | ❌ (API non implémentée) |
-| Safari desktop/iOS | ✅ (switcher) | ❌ (API non implémentée) |
-| Edge | ✅ (switcher) | ❌ (API non implémentée) |
-
-Le switcher, la propagation `?lang=`, la détection de langue navigateur, les
-exclusions et le `MutationObserver` reposent sur des API DOM standard
-supportées par tous ces navigateurs. Seule la traduction elle-même dépend de
-la disponibilité de la Translator API (ou d'un fallback auto-hébergé) dans le
-navigateur du visiteur.
-
 ## Limitations connues
 
-- La traduction réelle du contenu dépend du navigateur du visiteur : sans
-  Chrome/Chromium ≥ 138 (ou un fallback auto-hébergé configuré), le switcher
-  reste visible mais le contenu original est conservé.
+- Dans Safari et Firefox, le visiteur lance lui-même la traduction, et les
+  langues proposées dépendent de son appareil.
 - Aucun modèle WASM n'est fourni par défaut (voir [AUDIT.md](AUDIT.md)).
 - Pas de SEO multilingue, pas de pages traduites indexables, pas de
   `hreflang` : ce n'est pas l'objectif du plugin.
@@ -371,20 +377,24 @@ Le plugin embarque en complément un vérificateur de mises à jour basé sur le
 du reste du plugin :
 
 - aucune clé ni jeton personnel n'est embarqué dans le code ;
-- seule l'API publique `https://api.github.com/repos/<owner>/<repo>/releases/latest`
-  est interrogée (résultat mis en cache 6h) ;
+- il lit `simpletrad.json`, joint à chaque release, sur
+  `github.com/<owner>/<repo>/releases/latest/download/` (cache de 15 min),
+  jamais l'API `api.github.com`, limitée par adresse IP ;
+- mises à jour auto activées à la première installation, puis gérées par le
+  lien natif de WordPress ;
 - le dépôt cible est filtrable via `add_filter( 'simpletrad_github_repo', fn () => 'owner/repo' )`.
 
 ### Publier une nouvelle version
 
-1. Mettre à jour `Version:` dans `simpletrad.php`, `SIMPLETRAD_VERSION`, et le
-   [CHANGELOG.md](CHANGELOG.md).
+1. Mettre à jour `Version:` et `SIMPLETRAD_VERSION` dans `simpletrad.php`,
+   `readme.txt`, `package.json` et le [CHANGELOG.md](CHANGELOG.md)
+   (`python3 bin/manifest.py` vérifie que tout concorde).
 2. Committer, pousser sur `main` (la CI se déclenche et doit passer au vert).
 3. Créer et pousser un tag `vX.Y.Z` :
    `git tag vX.Y.Z && git push origin vX.Y.Z`
 4. Le workflow `release.yml` construit le ZIP et publie automatiquement la
-   Release GitHub correspondante — c'est cet asset que l'updater détecte en
-   priorité. Aucune étape manuelle de build/zip n'est nécessaire.
+   Release GitHub correspondante, avec le manifeste `simpletrad.json` que lit
+   l'updater. Aucune étape manuelle de build/zip n'est nécessaire.
 
 ## Licence
 

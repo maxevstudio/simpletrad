@@ -143,6 +143,10 @@ class Rest_Controller {
 			'protected_terms'     => array(
 				'type' => 'array',
 			),
+			'glossary'            => array(
+				// An empty PHP array reaches the admin screen as `[]`, and comes back as such.
+				'type' => array( 'object', 'array' ),
+			),
 			'floating_enabled'     => array(
 				'type' => 'boolean',
 			),

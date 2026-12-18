@@ -2,7 +2,7 @@ name: Release
 
 # Builds a production-ready ZIP and attaches it to the GitHub Release whenever
 # a version tag (e.g. v1.0.0) is pushed. The auto-update checker
-# (includes/class-updater.php) reads this ZIP asset from the Release.
+# (includes/class-updater.php) reads the simpletrad.json manifest attached to it.
 on:
   push:
     tags:
@@ -39,8 +39,16 @@ jobs:
       - name: Create plugin ZIP
         run: npm run plugin-zip
 
+      - name: PHP lint
+        run: find . -name "*.php" -not -path "./node_modules/*" -print0 | xargs -0 -n1 php -l
+
+      - name: Create update manifest (fails if versions and tag differ)
+        run: python3 bin/manifest.py "$GITHUB_REF_NAME"
+
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          files: simpletrad.zip
+          files: |
+            simpletrad.zip
+            simpletrad.json
           generate_release_notes: true

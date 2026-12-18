@@ -18,6 +18,7 @@ import FloatingSettings from './components/FloatingSettings';
 import CustomCssEditor from './components/CustomCssEditor';
 import ExclusionsField from './components/ExclusionsField';
 import ProtectedTermsField from './components/ProtectedTermsField';
+import GlossaryField from './components/GlossaryField';
 import CssClassesReference from './components/CssClassesReference';
 
 /**
@@ -136,7 +137,7 @@ export default function App() {
 					/>
 					<p className="simpletrad-admin__hint">
 						{ __(
-							'Le moteur de traduction réellement utilisé dépend du navigateur de chaque visiteur : SimpleTrad ne promet jamais une traduction qu’il ne peut pas fournir (voir AUDIT.md).',
+							'Chrome et Edge traduisent la page en un clic. Safari et Firefox réservent leur traduction à leur propre menu : le visiteur voit alors, dans sa langue, où appuyer pour la lancer.',
 							'simpletrad'
 						) }
 					</p>
@@ -242,6 +243,22 @@ export default function App() {
 							'simpletrad'
 						) }
 					</p>
+				</CardBody>
+			</Card>
+
+			<Card>
+				<CardHeader>
+					<h2>{ __( 'Glossaire', 'simpletrad' ) }</h2>
+				</CardHeader>
+				<CardBody>
+					<GlossaryField
+						catalog={ catalog }
+						languages={ settings.target_languages }
+						value={ settings.glossary }
+						onChange={ ( value ) =>
+							updateSetting( 'glossary', value )
+						}
+					/>
 				</CardBody>
 			</Card>
 

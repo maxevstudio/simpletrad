@@ -362,3 +362,92 @@
 		transition-duration: 0.01ms !important;
 	}
 }
+
+/**
+ * Guide shown when only the browser itself can translate (Safari, Firefox…).
+ * Colors are custom properties, e.g. in SimpleTrad's custom CSS field:
+ *
+ *   .simpletrad-guide { --simpletrad-guide-accent: #7a1f3d; }
+ */
+
+.simpletrad-guide {
+	--simpletrad-guide-bg: #fff;
+	--simpletrad-guide-text: #1d2327;
+	--simpletrad-guide-accent: #1d2327;
+	--simpletrad-guide-accent-text: #fff;
+
+	position: fixed;
+	right: 16px;
+	bottom: calc(20px + env(safe-area-inset-bottom, 0px));
+	left: 16px;
+	z-index: 99999;
+	box-sizing: border-box;
+	max-width: 400px;
+	margin: 0 auto;
+	padding: 20px;
+	border-radius: 20px;
+	background: var(--simpletrad-guide-bg);
+	box-shadow: 0 20px 60px rgba(0, 0, 0, 0.35), 0 0 0 1px rgba(0, 0, 0, 0.06);
+	color: var(--simpletrad-guide-text);
+	font-size: 16px;
+	line-height: 1.4;
+	text-align: left;
+}
+
+.simpletrad-guide .simpletrad-guide-title {
+	margin: 0 40px 14px 0;
+	color: inherit;
+	font-size: 18px;
+	font-weight: 700;
+}
+
+.simpletrad-guide .simpletrad-guide-steps {
+	display: grid;
+	gap: 12px;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.simpletrad-guide .simpletrad-guide-step {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	margin: 0;
+	padding: 0;
+}
+
+.simpletrad-guide .simpletrad-guide-icon {
+	display: flex;
+	flex: none;
+	align-items: center;
+	justify-content: center;
+	width: 42px;
+	height: 42px;
+	border-radius: 12px;
+	background: var(--simpletrad-guide-accent);
+	color: var(--simpletrad-guide-accent-text);
+}
+
+.simpletrad-guide .simpletrad-guide-close {
+	position: absolute;
+	top: 8px;
+	right: 8px;
+	width: 44px;
+	height: 44px;
+	margin: 0;
+	padding: 0;
+	border: 0;
+	border-radius: 50%;
+	background: none;
+	box-shadow: none;
+	color: inherit;
+	font-size: 26px;
+	line-height: 1;
+	cursor: pointer;
+}
+
+.simpletrad-guide .simpletrad-guide-close:focus-visible {
+	outline: 2px solid var(--simpletrad-guide-accent);
+	outline-offset: -4px;
+}

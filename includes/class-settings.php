@@ -38,6 +38,7 @@ class Settings {
 			'fallback_models_url' => '',
 			'custom_css'        => '',
 			'protected_terms'   => array(),
+			'glossary'          => array(), // code => list of { source, target }.
 			'floating_enabled'     => false,
 			'floating_position'    => 'bottom-right', // bottom-right | bottom-left.
 			'floating_back_to_top' => true,
@@ -148,6 +149,10 @@ class Settings {
 			);
 		}
 
+		if ( isset( $input['glossary'] ) && is_array( $input['glossary'] ) ) {
+			$sanitized['glossary'] = self::sanitize_glossary( $input['glossary'] );
+		}
+
 		if ( isset( $input['floating_enabled'] ) ) {
 			$sanitized['floating_enabled'] = (bool) $input['floating_enabled'];
 		}
@@ -183,6 +188,44 @@ class Settings {
 		$code = trim( (string) $code );
 
 		return preg_replace( '/[^A-Za-z0-9\-]/', '', $code );
+	}
+
+	/**
+	 * Sanitizes the glossary: known languages only, and entries with both a
+	 * source text and its imposed translation.
+	 *
+	 * @param array $glossary Raw glossary, language code => entries.
+	 * @return array
+	 */
+	public static function sanitize_glossary( array $glossary ) {
+		$catalog = Languages::get_catalog();
+		$clean   = array();
+
+		foreach ( $glossary as $code => $entries ) {
+			$code = self::sanitize_language_code( $code );
+
+			if ( ! isset( $catalog[ $code ] ) || ! is_array( $entries ) ) {
+				continue;
+			}
+
+			foreach ( $entries as $entry ) {
+				if ( ! is_array( $entry ) || ! isset( $entry['source'], $entry['target'] ) || ! is_string( $entry['source'] ) || ! is_string( $entry['target'] ) ) {
+					continue;
+				}
+
+				$source = sanitize_text_field( $entry['source'] );
+				$target = sanitize_text_field( $entry['target'] );
+
+				if ( '' !== $source && '' !== $target ) {
+					$clean[ $code ][] = array(
+						'source' => $source,
+						'target' => $target,
+					);
+				}
+			}
+		}
+
+		return $clean;
 	}
 
 	/**

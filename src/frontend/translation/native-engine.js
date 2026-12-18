@@ -1,10 +1,15 @@
+// Some browsers expose the API but never answer: past this delay, the engine
+// counts as unavailable so the visitor gets the guide instead of nothing.
+const AVAILABILITY_TIMEOUT_MS = 4000;
+
 /**
  * Wraps the native, on-device browser `Translator` API
  * (https://developer.mozilla.org/en-US/docs/Web/API/Translator).
  *
- * The API is feature-detected before every use — it is currently only
- * available in Chrome (desktop) 138+ behind a secure context, so this class
- * must degrade to "unavailable" everywhere else without throwing.
+ * The API is feature-detected before every use: it exists in Chrome 138+,
+ * Edge 148+ and, on eligible devices, Chrome for Android 161+, never in
+ * Safari or Firefox. Everywhere else this class must report "unavailable"
+ * without throwing.
  */
 export class NativeBrowserTranslator {
 	constructor() {
@@ -33,21 +38,30 @@ export class NativeBrowserTranslator {
 	 *
 	 * @param {string} sourceLanguage Source BCP 47 code.
 	 * @param {string} targetLanguage Target BCP 47 code.
-	 * @return {Promise<'available'|'downloadable'|'unavailable'>}
+	 * @return {Promise<'available'|'downloadable'|'downloading'|'unavailable'>}
 	 */
 	static async availability( sourceLanguage, targetLanguage ) {
 		if ( ! NativeBrowserTranslator.isSupported() ) {
 			return 'unavailable';
 		}
 
+		let timer;
+
 		try {
-			// eslint-disable-next-line no-undef
-			return await Translator.availability( {
-				sourceLanguage,
-				targetLanguage,
-			} );
+			return await Promise.race( [
+				// eslint-disable-next-line no-undef
+				Translator.availability( { sourceLanguage, targetLanguage } ),
+				new Promise( ( resolve ) => {
+					timer = setTimeout(
+						() => resolve( 'unavailable' ),
+						AVAILABILITY_TIMEOUT_MS
+					);
+				} ),
+			] );
 		} catch ( error ) {
 			return 'unavailable';
+		} finally {
+			clearTimeout( timer );
 		}
 	}
 

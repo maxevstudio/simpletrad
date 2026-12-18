@@ -4,7 +4,7 @@ Tags: translation, multilingual, language switcher, front-end translation
 Requires at least: 6.4
 Tested up to: 6.7
 Requires PHP: 7.4
-Stable tag: 1.0.4
+Stable tag: 1.1.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -37,8 +37,9 @@ traduction en base de données.
 * Paramètre `?lang=xx` léger, sans cookie ni stockage local.
 * Exclusions de traduction via classe CSS, attribut `translate="no"` ou
   sélecteurs personnalisés.
-* Moteur natif basé sur la Translator API du navigateur, avec dégradation
-  gracieuse quand elle n'est pas disponible.
+* Traduction par le navigateur du visiteur : sur place dans Chrome et Edge,
+  guide vers le menu « Traduire » dans Safari, Firefox et les autres.
+* Glossaire par langue pour imposer la traduction des textes courts.
 
 == Installation ==
 
@@ -67,6 +68,12 @@ Non. La v1.0.0 ne nécessite aucune clé Google Cloud, DeepL, Microsoft
 Translator ni aucun abonnement.
 
 == Changelog ==
+
+= 1.1.0 =
+* Safari, Firefox et autres navigateurs : un clic sur une langue montre où lancer la traduction du navigateur, au lieu de ne rien faire.
+* Glossaire par langue (« La Carte = Menu »), dans Chrome et Edge.
+* Edge 148+ et Chrome Android 161+ (appareils compatibles) pris en charge.
+* Mises à jour visibles en 15 minutes, sans l'API GitHub.
 
 = 1.0.4 =
 * Termes protégés : un nom protégé (ex. une signature) ne s'affiche plus jamais sous forme de code (« __SIMPLETRAD_TERM_0__ ») quand le moteur du navigateur abîme le marqueur.

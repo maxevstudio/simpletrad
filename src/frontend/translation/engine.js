@@ -30,7 +30,13 @@ export class TranslationEngineRegistry {
 			targetLanguage
 		);
 
-		if ( 'available' === nativeStatus || 'downloadable' === nativeStatus ) {
+		// `downloading`: the model is already on its way (another tab, or an
+		// earlier visit), `Translator.create()` simply waits for it.
+		if (
+			[ 'available', 'downloadable', 'downloading' ].includes(
+				nativeStatus
+			)
+		) {
 			return { engine: this.native, status: nativeStatus };
 		}
 

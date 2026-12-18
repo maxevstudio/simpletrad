@@ -4,6 +4,7 @@ import {
 	getRememberedLanguage,
 	rememberLanguage,
 } from './locale-detect';
+import { closeGuide, showGuide } from './browser-guide';
 import { getLangFromUrl, setLangInUrl, propagateLangToLinks } from './url-lang';
 
 /**
@@ -61,20 +62,38 @@ function bootSwitcher() {
 			setLangInUrl( urlLang, config.queryParam );
 			propagateLangToLinks( urlLang, config.queryParam );
 		}
+
+		return changed;
 	};
 
 	switchers.forEach( ( switcherEl ) => {
 		switcherEl
 			.querySelectorAll( '.simpletrad-language' )
 			.forEach( ( button ) => {
-				button.addEventListener( 'click', () => {
+				button.addEventListener( 'click', async () => {
 					const code = button.getAttribute( 'data-simpletrad-lang' );
 
 					// Compared with the *requested* language so the visitor
 					// can change their mind while a translation is loading.
 					if ( code !== controller.requestedLanguage ) {
 						rememberLanguage( code );
-						activateLanguage( code );
+						closeGuide();
+
+						const changed = await activateLanguage( code );
+
+						// A click must never be silent: when no engine could
+						// translate (and no newer click took over), show where
+						// the browser keeps its own translate command.
+						if (
+							! changed &&
+							controller.lastFailedLanguage === code
+						) {
+							showGuide(
+								config.targetLanguages.find(
+									( lang ) => lang.code === code
+								)
+							);
+						}
 					}
 				} );
 			} );

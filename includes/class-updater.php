@@ -1,6 +1,6 @@
 <?php
 /**
- * Lightweight GitHub-releases based update checker for SimpleTrad.
+ * Updates from GitHub releases.
  *
  * @package SimpleTrad
  */
@@ -12,109 +12,103 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 /**
- * Checks a public GitHub repository's releases for newer versions and wires
- * the result into WordPress's native plugin-update UI.
+ * Wires SimpleTrad's public GitHub releases into WordPress's native plugin
+ * updates (house rule: modeles/plugin-wordpress-mises-a-jour.md).
  *
- * This class is entirely self-contained: it can be disabled (by not calling
- * Updater::init() from Plugin) or swapped for another mechanism without
- * touching the translation engine or any other part of the plugin.
+ * The latest version is described by the `simpletrad.json` manifest attached
+ * to every release (built by bin/manifest.py), read from
+ * github.com/…/releases/latest/download/. Never from api.github.com: without
+ * a token it only allows 60 calls per hour and per IP address, and shared
+ * hosts exhaust that quota (no update was ever offered).
  *
- * No personal access token or secret is ever embedded: only the public
- * GitHub REST API for releases is used.
+ * Auto-updates are switched on once, on first install; the site admin then
+ * stays in control through the native "Enable / Disable auto-updates" link.
  */
 class Updater {
 
-	const CACHE_KEY = 'simpletrad_github_release';
-	const CACHE_TTL = 6 * HOUR_IN_SECONDS;
+	const CACHE_KEY = 'simpletrad_release';
+	const CACHE_TTL = 15 * MINUTE_IN_SECONDS;
 
-	// A failed check (network error, GitHub rate limit…) is only cached
-	// briefly, so a temporary error never hides an update for hours.
-	const ERROR_CACHE_TTL = 15 * MINUTE_IN_SECONDS;
+	const ERROR_CACHE_TTL = 30 * MINUTE_IN_SECONDS;
 
 	/**
 	 * Registers the WordPress update hooks.
 	 */
 	public function init() {
+		add_filter( 'update_plugins_github.com', array( $this, 'check_update' ), 10, 3 );
+
+		// WordPress only runs its own check every 1 to 12 hours: our answer is
+		// added on every read, so a release shows up within 15 minutes.
 		add_filter( 'site_transient_update_plugins', array( $this, 'inject_update' ) );
 		add_filter( 'plugins_api', array( $this, 'plugin_information' ), 20, 3 );
 		add_action( 'upgrader_process_complete', array( $this, 'purge_cache' ), 10, 0 );
 
-		// "Check again" on Dashboard > Updates must really ask GitHub again.
-		add_action( 'load-update-core.php', array( $this, 'purge_cache_on_force_check' ) );
+		// "Check again" on Dashboard > Updates clears WordPress's own cache:
+		// clear ours too.
+		add_action( 'delete_site_transient_update_plugins', array( $this, 'purge_cache' ), 10, 0 );
 	}
 
 	/**
-	 * Clears the cached release when WordPress is asked to force a check.
+	 * Switches auto-updates on, exactly like a click on the native link.
+	 * Called on first install only, so a later choice is never overridden.
 	 */
-	public function purge_cache_on_force_check() {
-		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only flag, the page itself checks capabilities.
-		if ( isset( $_GET['force-check'] ) && current_user_can( 'update_plugins' ) ) {
-			$this->purge_cache();
+	public static function enable_auto_updates_once() {
+		$auto = (array) get_site_option( 'auto_update_plugins', array() );
+
+		if ( ! in_array( SIMPLETRAD_BASENAME, $auto, true ) ) {
+			$auto[] = SIMPLETRAD_BASENAME;
+			update_site_option( 'auto_update_plugins', $auto );
 		}
 	}
 
 	/**
-	 * The public `owner/repo` slug used to query GitHub releases. Filterable
-	 * so a fork or a private catalogue can point elsewhere.
+	 * Public URL of the GitHub repository. Filterable so a fork can point
+	 * elsewhere.
 	 *
 	 * @return string
 	 */
-	private function get_repo_slug() {
-		return apply_filters( 'simpletrad_github_repo', 'maxevstudio/simpletrad' );
+	private function get_repo_url() {
+		return 'https://github.com/' . apply_filters( 'simpletrad_github_repo', 'maxevstudio/simpletrad' );
 	}
 
 	/**
-	 * Fetches (and caches) the latest published GitHub release.
+	 * Fetches (and caches) the manifest of the latest release.
 	 *
-	 * @return array|null
+	 * @return array|null { version, package, url, changelog }
 	 */
 	private function get_latest_release() {
 		$cached = get_transient( self::CACHE_KEY );
 
 		if ( false !== $cached ) {
-			return $cached;
+			return $cached ? $cached : null;
 		}
 
+		// No "Accept: application/json" header: github.com would answer 404
+		// instead of redirecting to the file.
 		$response = wp_remote_get(
-			sprintf( 'https://api.github.com/repos/%s/releases/latest', $this->get_repo_slug() ),
-			array(
-				'headers' => array(
-					'Accept'     => 'application/vnd.github+json',
-					'User-Agent' => 'SimpleTrad-Updater',
-				),
-				'timeout' => 10,
-			)
+			$this->get_repo_url() . '/releases/latest/download/simpletrad.json',
+			array( 'timeout' => 10 )
 		);
 
-		if ( is_wp_error( $response ) || 200 !== wp_remote_retrieve_response_code( $response ) ) {
-			set_transient( self::CACHE_KEY, array(), self::ERROR_CACHE_TTL );
-			return null;
-		}
+		$body = is_wp_error( $response ) || 200 !== wp_remote_retrieve_response_code( $response )
+			? null
+			: json_decode( wp_remote_retrieve_body( $response ), true );
 
-		$body = json_decode( wp_remote_retrieve_body( $response ), true );
+		$version = is_array( $body ) && isset( $body['version'] ) ? (string) $body['version'] : '';
+		$package = is_array( $body ) && isset( $body['package'] ) ? (string) $body['package'] : '';
 
-		if ( empty( $body['tag_name'] ) ) {
+		// Only a release ZIP served over HTTPS by github.com can be installed.
+		if ( ! preg_match( '/^\d+\.\d+\.\d+$/', $version ) || 0 !== strpos( $package, 'https://github.com/' ) || '.zip' !== substr( $package, -4 ) ) {
 			set_transient( self::CACHE_KEY, array(), self::ERROR_CACHE_TTL );
 			return null;
 		}
 
 		$release = array(
-			'version'      => ltrim( $body['tag_name'], 'v' ),
-			'download_url' => ! empty( $body['zipball_url'] ) ? $body['zipball_url'] : '',
-			'changelog_url' => ! empty( $body['html_url'] ) ? $body['html_url'] : '',
-			'body'         => ! empty( $body['body'] ) ? $body['body'] : '',
+			'version'   => $version,
+			'package'   => $package,
+			'url'       => isset( $body['url'] ) ? (string) $body['url'] : $this->get_repo_url(),
+			'changelog' => isset( $body['changelog'] ) ? (string) $body['changelog'] : '',
 		);
-
-		// Prefer an actual uploaded ZIP asset over GitHub's auto-generated
-		// zipball, since the latter isn't a ready-to-install plugin ZIP.
-		if ( ! empty( $body['assets'] ) && is_array( $body['assets'] ) ) {
-			foreach ( $body['assets'] as $asset ) {
-				if ( isset( $asset['browser_download_url'] ) && str_ends_with( $asset['browser_download_url'], '.zip' ) ) {
-					$release['download_url'] = $asset['browser_download_url'];
-					break;
-				}
-			}
-		}
 
 		set_transient( self::CACHE_KEY, $release, self::CACHE_TTL );
 
@@ -122,39 +116,87 @@ class Updater {
 	}
 
 	/**
-	 * Injects SimpleTrad into WordPress's update transient: under `response`
-	 * when a newer GitHub release is found, otherwise under `no_update`.
-	 * Being listed in either one is what makes WordPress show the "Enable
-	 * auto-updates" link and lets its background updater handle the plugin.
+	 * Version on disk: right after an update, the constant is still the
+	 * previous one.
+	 *
+	 * @return string
+	 */
+	private function get_installed_version() {
+		$data = get_file_data( SIMPLETRAD_FILE, array( 'Version' => 'Version' ) );
+
+		return ! empty( $data['Version'] ) ? $data['Version'] : SIMPLETRAD_VERSION;
+	}
+
+	/**
+	 * Answers WordPress's native check for plugins whose `Update URI` is on
+	 * github.com. WordPress compares the versions itself.
+	 *
+	 * @param array|false $update      Answer so far.
+	 * @param array       $plugin_data Plugin headers.
+	 * @param string      $plugin_file Plugin basename.
+	 * @return array|false
+	 */
+	public function check_update( $update, $plugin_data, $plugin_file ) {
+		if ( SIMPLETRAD_BASENAME !== $plugin_file ) {
+			return $update;
+		}
+
+		$release = $this->get_latest_release();
+
+		if ( ! $release ) {
+			return $update;
+		}
+
+		return array(
+			'id'      => $this->get_repo_url(),
+			'slug'    => 'simpletrad',
+			'version' => $release['version'],
+			'url'     => $release['url'],
+			'package' => $release['package'],
+		);
+	}
+
+	/**
+	 * Lists SimpleTrad under `response` (newer release) or `no_update`. It is
+	 * listed even when the check failed: otherwise WordPress hides the
+	 * "Enable / Disable auto-updates" link.
 	 *
 	 * @param object $transient Update transient.
 	 * @return object
 	 */
 	public function inject_update( $transient ) {
-		if ( ! is_object( $transient ) || empty( $transient->checked ) ) {
+		if ( ! is_object( $transient ) ) {
 			return $transient;
 		}
 
-		$release = $this->get_latest_release();
+		$installed = $this->get_installed_version();
+		$release   = $this->get_latest_release();
 
-		if ( empty( $release ) || empty( $release['download_url'] ) ) {
-			return $transient;
+		if ( ! $release ) {
+			$release = array(
+				'version' => $installed,
+				'package' => '',
+				'url'     => $this->get_repo_url(),
+			);
 		}
 
 		$item = (object) array(
-			'id'            => 'github.com/' . $this->get_repo_slug(),
+			'id'            => $this->get_repo_url(),
 			'slug'          => 'simpletrad',
 			'plugin'        => SIMPLETRAD_BASENAME,
 			'new_version'   => $release['version'],
-			'url'           => $release['changelog_url'],
-			'package'       => $release['download_url'],
+			'url'           => $release['url'],
+			'package'       => $release['package'],
 			'icons'         => array(),
 			'banners'       => array(),
 			'banners_rtl'   => array(),
 			'compatibility' => new \stdClass(),
 		);
 
-		if ( version_compare( $release['version'], SIMPLETRAD_VERSION, '>' ) ) {
+		$transient->response  = isset( $transient->response ) ? (array) $transient->response : array();
+		$transient->no_update = isset( $transient->no_update ) ? (array) $transient->no_update : array();
+
+		if ( $release['package'] && version_compare( $release['version'], $installed, '>' ) ) {
 			$transient->response[ SIMPLETRAD_BASENAME ] = $item;
 			unset( $transient->no_update[ SIMPLETRAD_BASENAME ] );
 		} else {
@@ -180,29 +222,28 @@ class Updater {
 
 		$release = $this->get_latest_release();
 
-		if ( empty( $release ) ) {
+		if ( ! $release ) {
 			return $result;
 		}
 
-		$info                = new \stdClass();
-		$info->name          = 'SimpleTrad';
-		$info->slug          = 'simpletrad';
-		$info->version       = $release['version'];
-		$info->author        = 'Maxev';
-		$info->homepage      = $release['changelog_url'];
-		$info->download_link = $release['download_url'];
-		$info->sections      = array(
-			'changelog' => wp_kses_post( $release['body'] ),
+		return (object) array(
+			'name'          => 'SimpleTrad',
+			'slug'          => 'simpletrad',
+			'version'       => $release['version'],
+			'author'        => 'Maxev',
+			'homepage'      => $this->get_repo_url(),
+			'download_link' => $release['package'],
+			'requires'      => '6.4',
+			'requires_php'  => '7.4',
+			'sections'      => array( 'changelog' => wpautop( esc_html( $release['changelog'] ) ) ),
 		);
-
-		return $info;
 	}
 
 	/**
-	 * Clears the cached release info once WordPress finishes an update, so
-	 * the next check reflects reality immediately.
+	 * Clears the cached release.
 	 */
 	public function purge_cache() {
 		delete_transient( self::CACHE_KEY );
+		delete_transient( 'simpletrad_github_release' ); // Cache of versions up to 1.0.4.
 	}
 }

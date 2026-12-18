@@ -13,6 +13,7 @@ import {
 	collectSegmentTexts,
 } from './protect-terms';
 import { applyCasePattern, normalizeEngineCasing } from './case-utils';
+import { buildGlossary, lookupGlossary } from './glossary';
 
 const MUTATION_DEBOUNCE_MS = 200;
 
@@ -45,6 +46,8 @@ export class TranslationController {
 		// Bumped on every switch: any translation started for an older
 		// request is dropped instead of overwriting the newer language.
 		this.requestId = 0;
+		// Language of the latest request when it failed, `null` otherwise.
+		this.lastFailedLanguage = null;
 		this.listeners = new Set();
 		this.observer = null;
 		this.mutationQueue = [];
@@ -170,14 +173,21 @@ export class TranslationController {
 		);
 		// Strings made only of protected terms (a signature "Nizar", a
 		// brand) or of punctuation never go to the engine.
+		// Glossary entries are imposed as they are: the engine never sees them.
+		const glossary = buildGlossary( this.config.glossary, targetLanguage );
+		const imposed = texts.map( ( text ) =>
+			lookupGlossary( glossary, text )
+		);
 		const pending = protectedEntries
 			.map( ( entry, index ) => index )
-			.filter( ( index ) =>
-				protectedEntries[ index ].segments.some(
-					( segment ) =>
-						! segment.protected &&
-						hasTranslatableContent( segment.text )
-				)
+			.filter(
+				( index ) =>
+					null === imposed[ index ] &&
+					protectedEntries[ index ].segments.some(
+						( segment ) =>
+							! segment.protected &&
+							hasTranslatableContent( segment.text )
+					)
 			);
 		const translate = ( batch ) =>
 			resolved.engine.translateBatch(
@@ -255,6 +265,11 @@ export class TranslationController {
 		}
 
 		texts.forEach( ( text, index ) => {
+			if ( null !== imposed[ index ] ) {
+				applyTranslation( groups.get( text ), imposed[ index ] );
+				return;
+			}
+
 			let finalText = applyCasePattern(
 				text,
 				normalizeEngineCasing( text, translated[ index ] )
@@ -320,6 +335,7 @@ export class TranslationController {
 		const requestId = ++this.requestId;
 
 		this.requestedLanguage = targetLanguage;
+		this.lastFailedLanguage = null;
 
 		if ( targetLanguage === this.config.sourceLanguage ) {
 			restoreOriginals( this.registry );
@@ -347,6 +363,7 @@ export class TranslationController {
 			this.emit( { language: targetLanguage, status: 'idle' } );
 		} else {
 			this.requestedLanguage = this.currentLanguage;
+			this.lastFailedLanguage = targetLanguage;
 			this.emit( {
 				language: this.currentLanguage,
 				status: 'unavailable',

@@ -4,6 +4,33 @@ Toutes les modifications notables de SimpleTrad sont documentées dans ce
 fichier. Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/)
 et le projet respecte le [Semantic Versioning](https://semver.org/lang/fr/).
 
+## [1.1.0] — Chaque navigateur a sa solution
+
+### Ajouté
+
+- **Guide pour Safari, Firefox et les autres.** Ces navigateurs savent traduire
+  une page, mais ne laissent aucun site lancer la traduction. Un clic sur une
+  langue, qui ne faisait rien, affiche désormais où appuyer, dans la langue
+  choisie. Un texte à part s'affiche quand la page est ouverte dans une autre
+  application (Instagram, Facebook…).
+- **Glossaire par langue** : traduction imposée des textes courts que le
+  navigateur comprend mal (« La Carte = Menu »). Il agit dans Chrome et Edge.
+
+### Corrigé
+
+- Edge 148+ et Chrome Android 161+ (appareils compatibles) sont pris en charge.
+- Une langue dont le modèle est déjà en cours de téléchargement n'est plus
+  considérée comme indisponible.
+- Un navigateur qui annonce la traduction sans jamais répondre affiche le guide
+  au bout de 4 secondes.
+
+### Modifié
+
+- **Mises à jour** : lecture d'un manifeste joint à chaque release, plus jamais
+  de l'API GitHub, limitée à 60 appels par heure et par adresse. Nouvelle
+  version visible en 15 minutes. Mises à jour auto activées à la première
+  installation ; le choix fait sur les sites existants n'est pas touché.
+
 ## [1.0.4] — Termes protégés fiables
 
 ### Corrigé

@@ -65,6 +65,7 @@ class Assets {
 				'excludedSelectors' => $settings['excluded_selectors'],
 				'fallbackModelsUrl' => $settings['fallback_models_url'],
 				'protectedTerms'    => $settings['protected_terms'],
+				'glossary'          => (object) array_intersect_key( $settings['glossary'], array_flip( $settings['target_languages'] ) ),
 				'queryParam'        => 'lang',
 				'noTranslateClass'  => 'simpletrad-no-translate',
 				'i18n'              => array(

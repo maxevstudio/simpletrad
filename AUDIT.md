@@ -1,4 +1,35 @@
-# Audit technique — moteurs de traduction (v1.0.0)
+# Audit technique — moteurs de traduction
+
+## 0. Mise à jour du 2026-12-18 (v1.1.0)
+
+Cette section remplace ce que dit la suite (audit v1.0.0) sur les navigateurs.
+
+**API `Translator`** (données MDN, `browser-compat-data`) : Chrome 138,
+Edge 148, Chrome Android 161 sur appareils compatibles. Absente de Safari et de
+Firefox. Vérifié dans Safari 27.0 sur iOS 27.0 (simulateur) : ni `Translator`
+ni `LanguageDetector`.
+
+**Un site peut-il lancer la traduction intégrée de Safari ? Non trouvé, et tout
+indique que non :**
+
+- Dans WebKit, la traduction passe par des méthodes privées de `WKWebView`
+  (`_startTextManipulationsWithConfiguration`, `_completeTextManipulation`),
+  appelées par l'application. Aucune interface exposée aux pages (fichiers IDL)
+  ne concerne la traduction.
+- Dans Safari iOS 27.0, la commande est interne
+  (`requestTranslatingWebpageToLocale:`). Les adresses spéciales déclarées par
+  Safari (`x-safari-https`, `x-web-search`, `webclip`…) et ses actions
+  Raccourcis ne contiennent rien sur la traduction.
+- Les notes de version de Safari 27.0 à 27.3 n'annoncent aucune API de
+  traduction.
+- WebKit n'a pas pris position sur l'API `Translator`
+  ([standards-positions #339](https://github.com/WebKit/standards-positions/issues/339),
+  ouvert) : un de ses contributeurs y soulève un risque de pistage. Mozilla y est
+  opposé, d'après des sources secondaires
+  ([#1015](https://github.com/mozilla/standards-positions/issues/1015)).
+
+À revérifier à chaque version majeure de Safari. Si l'API y arrive, SimpleTrad
+l'utilisera sans modification : il teste sa présence, pas le navigateur.
 
 Ce document résume l'audit réalisé avant l'intégration du moteur de traduction
 de SimpleTrad (section 36/37 du cahier des charges), afin de ne jamais
