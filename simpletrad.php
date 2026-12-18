@@ -3,7 +3,7 @@
  * Plugin Name:       SimpleTrad
  * Plugin URI:         https://github.com/maxevstudio/simpletrad
  * Description:        Traduit visuellement le front-end de votre site directement dans le navigateur du visiteur, sans dupliquer aucun contenu WordPress.
- * Version:            1.1.0
+ * Version:            1.2.0
  * Requires at least:  6.4
  * Requires PHP:       7.4
  * Author:             Maxev
@@ -23,7 +23,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit; // Do not access this file directly.
 }
 
-define( 'SIMPLETRAD_VERSION', '1.1.0' );
+define( 'SIMPLETRAD_VERSION', '1.2.0' );
 define( 'SIMPLETRAD_FILE', __FILE__ );
 define( 'SIMPLETRAD_PATH', plugin_dir_path( __FILE__ ) );
 define( 'SIMPLETRAD_URL', plugin_dir_url( __FILE__ ) );
@@ -31,6 +31,7 @@ define( 'SIMPLETRAD_BASENAME', plugin_basename( __FILE__ ) );
 
 require_once SIMPLETRAD_PATH . 'includes/class-languages.php';
 require_once SIMPLETRAD_PATH . 'includes/class-settings.php';
+require_once SIMPLETRAD_PATH . 'includes/class-models.php';
 require_once SIMPLETRAD_PATH . 'includes/class-rest-controller.php';
 require_once SIMPLETRAD_PATH . 'includes/class-assets.php';
 require_once SIMPLETRAD_PATH . 'includes/class-shortcode.php';
@@ -68,6 +69,7 @@ register_activation_hook( __FILE__, __NAMESPACE__ . '\\simpletrad_activate' );
  * plugin must never break the site or lose configuration.
  */
 function simpletrad_deactivate() {
-	// Intentionally left blank: deactivation must not delete any data.
+	// Only the background task stops: deactivation must not delete any data.
+	wp_clear_scheduled_hook( Models::HOOK );
 }
 register_deactivation_hook( __FILE__, __NAMESPACE__ . '\\simpletrad_deactivate' );

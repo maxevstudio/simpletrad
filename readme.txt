@@ -4,7 +4,7 @@ Tags: translation, multilingual, language switcher, front-end translation
 Requires at least: 6.4
 Tested up to: 6.7
 Requires PHP: 7.4
-Stable tag: 1.1.0
+Stable tag: 1.2.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -37,8 +37,8 @@ traduction en base de données.
 * Paramètre `?lang=xx` léger, sans cookie ni stockage local.
 * Exclusions de traduction via classe CSS, attribut `translate="no"` ou
   sélecteurs personnalisés.
-* Traduction par le navigateur du visiteur : sur place dans Chrome et Edge,
-  guide vers le menu « Traduire » dans Safari, Firefox et les autres.
+* Traduction en un clic, sur l'appareil du visiteur : par le navigateur dans
+  Chrome et Edge, par un moteur intégré sur iPhone, dans Safari et Firefox.
 * Glossaire par langue pour imposer la traduction des textes courts.
 
 == Installation ==
@@ -60,7 +60,8 @@ navigateur change selon la langue choisie.
 = Les traductions sont-elles stockées quelque part ? =
 
 Non, jamais : ni en base de données, ni en post meta, ni en option, ni en
-`localStorage`, ni en cookie. Voir `AUDIT.md` et le README pour le détail.
+`localStorage`, ni en cookie. Les fichiers copiés
+dans `uploads/simpletrad-models/` sont les modèles de langue du moteur. Voir `AUDIT.md` et le README pour le détail.
 
 = Faut-il une clé API pour traduire ? =
 
@@ -68,6 +69,11 @@ Non. La v1.0.0 ne nécessite aucune clé Google Cloud, DeepL, Microsoft
 Translator ni aucun abonnement.
 
 == Changelog ==
+
+= 1.2.0 =
+* Traduction en un clic aussi sur iPhone, dans Safari et Firefox, grâce au moteur intégré (Bergamot, celui de Firefox).
+* Indicateur de chargement dans la langue choisie, haut de page traduit en premier.
+* Les langues choisies s'installent toutes seules sur l'hébergement.
 
 = 1.1.0 =
 * Safari, Firefox et autres navigateurs : un clic sur une langue montre où lancer la traduction du navigateur, au lieu de ne rien faire.

@@ -64,6 +64,12 @@ class Assets {
 				'switcherLayout'    => $settings['switcher_layout'],
 				'excludedSelectors' => $settings['excluded_selectors'],
 				'fallbackModelsUrl' => $settings['fallback_models_url'],
+				'localEngine'       => $settings['local_engine'] ? array(
+					'url'      => SIMPLETRAD_URL . 'public/engine/',
+					'version'  => SIMPLETRAD_VERSION,
+					'bytes'    => (int) filesize( SIMPLETRAD_PATH . 'public/engine/bergamot.bin' ),
+					'manifest' => Models::get_manifest_url(),
+				) : null,
 				'protectedTerms'    => $settings['protected_terms'],
 				'glossary'          => (object) array_intersect_key( $settings['glossary'], array_flip( $settings['target_languages'] ) ),
 				'queryParam'        => 'lang',

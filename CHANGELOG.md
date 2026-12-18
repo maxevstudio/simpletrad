@@ -4,6 +4,31 @@ Toutes les modifications notables de SimpleTrad sont documentées dans ce
 fichier. Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/)
 et le projet respecte le [Semantic Versioning](https://semver.org/lang/fr/).
 
+## [1.2.0] — Un clic suffit, aussi sur iPhone
+
+### Ajouté
+
+- **Moteur de traduction intégré** pour les navigateurs qui ne laissent pas un
+  site traduire : Safari, Firefox et tous les navigateurs sur iPhone, Chrome
+  compris. C'est Bergamot, le moteur de Firefox : gratuit, sans clé ni compte,
+  les textes ne quittent pas l'appareil du visiteur. Chrome sur ordinateur et
+  Edge gardent leur propre traduction, sans changement.
+- **Indicateur de chargement** dans la langue choisie, avec la progression. Le
+  haut de la page est traduit en premier.
+- **Installation automatique des langues** choisies dans les réglages, avec sa
+  progression. Les fichiers d'une langue retirée sont effacés.
+
+### Modifié
+
+- Le guide vers le menu du navigateur ne sert plus qu'en dernier secours.
+- Le glossaire et les termes protégés agissent aussi avec le moteur intégré.
+
+### À savoir
+
+- Rien n'est téléchargé avant un clic sur une langue : 28 Mo pour l'anglais, 45
+  à 65 Mo pour les autres. Les pages suivantes se traduisent ensuite seules.
+- Sur l'hébergement : 28 Mo, plus 15 à 40 Mo par langue autre que l'anglais.
+
 ## [1.1.0] — Chaque navigateur a sa solution
 
 ### Ajouté

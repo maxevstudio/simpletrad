@@ -28,6 +28,11 @@ indique que non :**
   opposé, d'après des sources secondaires
   ([#1015](https://github.com/mozilla/standards-positions/issues/1015)).
 
+**Solution retenue en v1.2.0** : le moteur Bergamot v0.6.0 de Firefox, livré dans
+le plugin. Mesuré dans Safari sur iPhone simulé (iOS 27), 198 textes : anglais
+3 s et 196 Mo de mémoire, allemand 6,4 s et 291 Mo, chinois 5,7 s et 462 Mo. Les
+paquets npm `bergamot-translator` ont été écartés : 523 à 982 Mo.
+
 À revérifier à chaque version majeure de Safari. Si l'API y arrive, SimpleTrad
 l'utilisera sans modification : il teste sa présence, pas le navigateur.
 

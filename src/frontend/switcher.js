@@ -5,6 +5,7 @@ import {
 	rememberLanguage,
 } from './locale-detect';
 import { closeGuide, showGuide } from './browser-guide';
+import { hideProgress, showProgress } from './progress';
 import { getLangFromUrl, setLangInUrl, propagateLangToLinks } from './url-lang';
 
 /**
@@ -46,16 +47,29 @@ function bootSwitcher() {
 					);
 					button.classList.toggle(
 						'is-loading',
-						isActive && status === 'loading'
+						isActive &&
+							[
+								'loading',
+								'downloading',
+								'translating',
+							].includes( status )
 					);
 				} );
 		} );
 	};
 
 	controller.onStateChange( setButtonsState );
+	// Only the built-in engine reports `translating`.
+	controller.onStateChange( ( { language, status, progress } ) => {
+		if ( status === 'translating' ) {
+			showProgress( language, progress );
+		} else {
+			hideProgress();
+		}
+	} );
 
-	const activateLanguage = async ( code ) => {
-		const changed = await controller.setLanguage( code );
+	const activateLanguage = async ( code, options ) => {
+		const changed = await controller.setLanguage( code, options );
 
 		if ( changed ) {
 			const urlLang = code === config.sourceLanguage ? null : code;
@@ -123,7 +137,7 @@ function bootSwitcher() {
 	} );
 
 	if ( initialLanguage && initialLanguage !== config.sourceLanguage ) {
-		activateLanguage( initialLanguage );
+		activateLanguage( initialLanguage, { automatic: true } );
 	} else {
 		controller.startObserving();
 	}

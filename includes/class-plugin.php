@@ -49,6 +49,9 @@ class Plugin {
 		$admin     = new Admin_Page();
 		$rest      = new Rest_Controller();
 		$updater   = new Updater();
+		$models    = new Models();
+
+		$models->init();
 
 		add_action( 'wp_enqueue_scripts', array( $assets, 'register_frontend' ) );
 		add_action( 'admin_enqueue_scripts', array( $assets, 'enqueue_admin' ) );

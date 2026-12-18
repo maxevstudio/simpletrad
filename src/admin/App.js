@@ -19,6 +19,7 @@ import CustomCssEditor from './components/CustomCssEditor';
 import ExclusionsField from './components/ExclusionsField';
 import ProtectedTermsField from './components/ProtectedTermsField';
 import GlossaryField from './components/GlossaryField';
+import LocalEngineField from './components/LocalEngineField';
 import CssClassesReference from './components/CssClassesReference';
 
 /**
@@ -37,6 +38,8 @@ export default function App() {
 	const [ notice, setNotice ] = useState( null );
 	const [ catalog, setCatalog ] = useState( [] );
 	const [ settings, setSettings ] = useState( null );
+	// Changes after each save: the languages to install may have changed.
+	const [ saveCount, setSaveCount ] = useState( 0 );
 
 	useEffect( () => {
 		Promise.all( [ fetchSettings(), fetchLanguageCatalog() ] )
@@ -61,6 +64,7 @@ export default function App() {
 		saveSettings( settings )
 			.then( ( saved ) => {
 				setSettings( saved );
+				setSaveCount( ( count ) => count + 1 );
 				setNotice( {
 					status: 'success',
 					message: __( 'Réglages enregistrés.', 'simpletrad' ),
@@ -135,12 +139,14 @@ export default function App() {
 							updateSetting( 'target_languages', value )
 						}
 					/>
-					<p className="simpletrad-admin__hint">
-						{ __(
-							'Chrome et Edge traduisent la page en un clic. Safari et Firefox réservent leur traduction à leur propre menu : le visiteur voit alors, dans sa langue, où appuyer pour la lancer.',
-							'simpletrad'
-						) }
-					</p>
+					<LocalEngineField
+						catalog={ catalog }
+						value={ settings.local_engine }
+						onChange={ ( value ) =>
+							updateSetting( 'local_engine', value )
+						}
+						saveCount={ saveCount }
+					/>
 				</CardBody>
 			</Card>
 

@@ -380,7 +380,7 @@
 	right: 16px;
 	bottom: calc(20px + env(safe-area-inset-bottom, 0px));
 	left: 16px;
-	z-index: 99999;
+	z-index: 2147483000;
 	box-sizing: border-box;
 	max-width: 400px;
 	margin: 0 auto;
@@ -450,4 +450,71 @@
 .simpletrad-guide .simpletrad-guide-close:focus-visible {
 	outline: 2px solid var(--simpletrad-guide-accent);
 	outline-offset: -4px;
+}
+
+/**
+ * Progress pill of the built-in engine. Colors are custom properties:
+ *
+ *   .simpletrad-progress { --simpletrad-progress-accent: #7a1f3d; }
+ */
+
+.simpletrad-progress {
+	--simpletrad-progress-bg: #fff;
+	--simpletrad-progress-text: #1d2327;
+	--simpletrad-progress-accent: #1d2327;
+
+	position: fixed;
+	top: calc(16px + env(safe-area-inset-top, 0px));
+	left: 50%;
+	z-index: 2147483000;
+	display: flex;
+	gap: 10px;
+	align-items: center;
+	box-sizing: border-box;
+	max-width: calc(100vw - 32px);
+	padding: 12px 20px 14px;
+	overflow: hidden;
+	border-radius: 999px;
+	background: var(--simpletrad-progress-bg);
+	box-shadow: 0 10px 40px rgba(0, 0, 0, 0.3), 0 0 0 1px rgba(0, 0, 0, 0.06);
+	color: var(--simpletrad-progress-text);
+	font-size: 15px;
+	line-height: 1.3;
+	white-space: nowrap;
+	transform: translateX(-50%);
+	pointer-events: none;
+}
+
+.simpletrad-progress::before {
+	content: "";
+	flex: none;
+	width: 14px;
+	height: 14px;
+	border: 2px solid var(--simpletrad-progress-accent);
+	border-right-color: transparent;
+	border-radius: 50%;
+	animation: simpletrad-spin 0.7s linear infinite;
+}
+
+.simpletrad-progress .simpletrad-progress-label {
+	font-weight: 600;
+}
+
+.simpletrad-progress .simpletrad-progress-percent {
+	min-width: 3em;
+	font-variant-numeric: tabular-nums;
+	text-align: right;
+	opacity: 0.7;
+}
+
+.simpletrad-progress .simpletrad-progress-bar {
+	position: absolute;
+	right: 0;
+	bottom: 0;
+	left: 0;
+	height: 3px;
+	background: var(--simpletrad-progress-accent);
+	transform: scaleX(0);
+	transform-origin: left;
+	transition: transform 0.2s ease;
 }

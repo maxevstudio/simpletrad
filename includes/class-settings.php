@@ -36,6 +36,7 @@ class Settings {
 			'switcher_layout'   => 'horizontal', // horizontal | dropdown.
 			'excluded_selectors' => array(),
 			'fallback_models_url' => '',
+			'local_engine'      => true, // Built-in engine where the browser cannot translate.
 			'custom_css'        => '',
 			'protected_terms'   => array(),
 			'glossary'          => array(), // code => list of { source, target }.
@@ -133,6 +134,10 @@ class Settings {
 
 		if ( isset( $input['fallback_models_url'] ) ) {
 			$sanitized['fallback_models_url'] = esc_url_raw( trim( (string) $input['fallback_models_url'] ) );
+		}
+
+		if ( isset( $input['local_engine'] ) ) {
+			$sanitized['local_engine'] = (bool) $input['local_engine'];
 		}
 
 		if ( isset( $input['custom_css'] ) ) {

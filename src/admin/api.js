@@ -21,3 +21,13 @@ export function saveSettings( settings ) {
 export function fetchLanguageCatalog() {
 	return apiFetch( { path: LANGUAGES_PATH, method: 'GET' } );
 }
+
+const MODELS_PATH = '/simpletrad/v1/models';
+
+export function fetchModels() {
+	return apiFetch( { path: MODELS_PATH, method: 'GET' } );
+}
+
+export function installModels() {
+	return apiFetch( { path: MODELS_PATH, method: 'POST' } );
+}

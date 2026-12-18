@@ -44,6 +44,23 @@ class Rest_Controller {
 
 		register_rest_route(
 			self::NAMESPACE_,
+			'/models',
+			array(
+				array(
+					'methods'             => \WP_REST_Server::READABLE,
+					'callback'            => array( $this, 'get_models' ),
+					'permission_callback' => array( $this, 'check_permission' ),
+				),
+				array(
+					'methods'             => \WP_REST_Server::CREATABLE,
+					'callback'            => array( $this, 'install_models' ),
+					'permission_callback' => array( $this, 'check_permission' ),
+				),
+			)
+		);
+
+		register_rest_route(
+			self::NAMESPACE_,
 			'/languages',
 			array(
 				'methods'             => \WP_REST_Server::READABLE,
@@ -83,6 +100,25 @@ class Rest_Controller {
 		$saved = Settings::update( $request->get_json_params() );
 
 		return new \WP_REST_Response( $saved, 200 );
+	}
+
+	/**
+	 * GET /models — installation progress of the built-in engine's languages.
+	 *
+	 * @return \WP_REST_Response
+	 */
+	public function get_models() {
+		return new \WP_REST_Response( Models::get_status(), 200 );
+	}
+
+	/**
+	 * POST /models — installs a few more files. The settings screen calls it
+	 * until everything is there, so that nobody has to wait for WP-Cron.
+	 *
+	 * @return \WP_REST_Response
+	 */
+	public function install_models() {
+		return new \WP_REST_Response( Models::run( 5 ), 200 );
 	}
 
 	/**
@@ -135,6 +171,9 @@ class Rest_Controller {
 			'fallback_models_url' => array(
 				'type'              => 'string',
 				'sanitize_callback' => 'esc_url_raw',
+			),
+			'local_engine'        => array(
+				'type' => 'boolean',
 			),
 			'custom_css'          => array(
 				'type'              => 'string',

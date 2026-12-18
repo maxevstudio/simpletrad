@@ -229,27 +229,37 @@ déconnexion (`action=logout`) et fichiers téléchargeables.
 
 | Navigateur | Au clic sur une langue |
 | --- | --- |
-| Chrome ordinateur ≥ 138, Edge ≥ 148 | La page se traduit sur place |
-| Chrome Android ≥ 161, appareils compatibles | La page se traduit sur place |
-| Safari (iPhone, iPad, Mac) | Un guide montre le menu de la page, puis « Traduire » |
-| Firefox, autres navigateurs | Un guide montre le menu du navigateur, puis « Traduire » |
-| Page ouverte dans Instagram, Facebook… | Un guide invite à ouvrir la page dans le navigateur habituel |
+| Chrome ordinateur ≥ 138, Edge ≥ 148, Chrome Android ≥ 161 (appareils compatibles) | Traduction du navigateur |
+| Safari, Firefox, tous les navigateurs sur iPhone, autres | Moteur intégré |
+| Langue absente du moteur, erreur, navigateur trop ancien | Guide vers le menu « Traduire » du navigateur |
 
-Safari et Firefox savent traduire une page, mais **aucun site ne peut lancer
-leur traduction** : voir les preuves dans [AUDIT.md](AUDIT.md). Le guide
-s'affiche aussi si la traduction échoue : un clic n'est jamais sans effet. Il
-n'apparaît jamais sans clic.
+Le choix se fait sur la présence de l'API `Translator`, jamais sur le nom du
+navigateur.
 
-Il est écrit dans la langue choisie (anglais, français, allemand, espagnol,
-italien, néerlandais, portugais, russe ; anglais pour les autres). Couleurs
-modifiables dans le CSS personnalisé :
+### Moteur intégré
+
+Bergamot, le moteur de Firefox (MPL 2.0), tourne dans un Worker
+(`public/engine/`). Les textes ne quittent pas l'appareil.
+
+- **Langues** : `includes/class-models.php` copie les modèles de Mozilla dans
+  `uploads/simpletrad-models/`, en tâche de fond et depuis l'écran des réglages.
+  Chaque fichier est vérifié par son empreinte. `bin/catalogue.py` met la liste
+  à jour.
+- **Pivot** : français vers allemand passe par l'anglais (`fr-en` + `en-de`).
+- **Poids** : rien avant un clic. Puis 28 Mo (anglais) ou 45 à 65 Mo (autres),
+  gardés par le navigateur. La traduction automatique ne se fait que si la
+  langue est déjà sur l'appareil.
+- **Mémoire** : 200 à 450 Mo, rendus après 30 s d'inactivité. Si le navigateur
+  ferme la page faute de mémoire, le moteur n'est plus utilisé pendant la visite
+  (repère technique en `sessionStorage`).
+- **Désactivation** : réglage « Traduire aussi sur iPhone, Safari et Firefox ».
+
+Couleurs modifiables dans le CSS personnalisé :
 
 ```css
+.simpletrad-progress { --simpletrad-progress-accent: #7a1f3d; }
 .simpletrad-guide { --simpletrad-guide-accent: #7a1f3d; }
 ```
-
-Dans Safari et Firefox, la traduction est celle du navigateur : termes
-protégés, glossaire, exclusions et `?lang=` ne s'y appliquent pas.
 
 Un moteur WebAssembly auto-hébergé reste possible (`fallback_models_url`) :
 
@@ -347,8 +357,8 @@ simpletrad/
 
 ## Limitations connues
 
-- Dans Safari et Firefox, le visiteur lance lui-même la traduction, et les
-  langues proposées dépendent de son appareil.
+- Sur iPhone, Safari et Firefox, la première traduction demande un clic et un
+  téléchargement.
 - Aucun modèle WASM n'est fourni par défaut (voir [AUDIT.md](AUDIT.md)).
 - Pas de SEO multilingue, pas de pages traduites indexables, pas de
   `hreflang` : ce n'est pas l'objectif du plugin.

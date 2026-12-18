@@ -2,6 +2,7 @@ import { TranslationEngineRegistry } from './engine';
 import {
 	collectTranslatables,
 	applyTranslation,
+	isExcluded,
 	restoreOriginals,
 } from './dom-walker';
 import {
@@ -16,6 +17,40 @@ import { applyCasePattern, normalizeEngineCasing } from './case-utils';
 import { buildGlossary, lookupGlossary } from './glossary';
 
 const MUTATION_DEBOUNCE_MS = 200;
+// Progressive engines: texts per batch, and share of the bar for the loading.
+const PROGRESSIVE_BATCH = 8;
+const LOADING_SHARE = 0.6;
+
+/**
+ * Orders texts so that what the visitor is looking at comes first, then the
+ * rest of the page downwards, then what is above or hidden (closed menus…).
+ *
+ * @param {Map<string, Array<Object>>} groups Source text → targets.
+ * @return {string[]} Ordered source texts.
+ */
+export function orderByVisibility( groups ) {
+	const height = window.innerHeight;
+	const rank = ( { node } ) => {
+		const element =
+			node.nodeType === Node.ELEMENT_NODE ? node : node.parentElement;
+		const rect = element.getBoundingClientRect();
+
+		if ( ! rect.width && ! rect.height ) {
+			return Infinity;
+		}
+		if ( rect.bottom < 0 ) {
+			return Number.MAX_SAFE_INTEGER + rect.bottom;
+		}
+		return rect.top < height ? 0 : rect.top;
+	};
+
+	return Array.from( groups, ( [ text, targets ] ) => ( {
+		text,
+		rank: Math.min( ...targets.map( rank ) ),
+	} ) )
+		.sort( ( a, b ) => ( a.rank === b.rank ? 0 : a.rank - b.rank ) )
+		.map( ( { text } ) => text );
+}
 
 /**
  * Owns the page's translation state: which language is active, the cache of
@@ -37,7 +72,8 @@ export class TranslationController {
 	constructor( config ) {
 		this.config = config;
 		this.engines = new TranslationEngineRegistry(
-			config.fallbackModelsUrl
+			config.fallbackModelsUrl,
+			config.localEngine
 		);
 		this.registry = new Map(); // node → Map(kind → { original, applied })
 		this.currentLanguage = config.sourceLanguage;
@@ -48,6 +84,8 @@ export class TranslationController {
 		this.requestId = 0;
 		// Language of the latest request when it failed, `null` otherwise.
 		this.lastFailedLanguage = null;
+		// Whether an unfinished progressive pass left translated texts behind.
+		this.partlyApplied = false;
 		this.listeners = new Set();
 		this.observer = null;
 		this.mutationQueue = [];
@@ -82,11 +120,22 @@ export class TranslationController {
 		this.observer = new MutationObserver( ( mutations ) => {
 			mutations.forEach( ( mutation ) => {
 				mutation.addedNodes.forEach( ( node ) => {
-					if (
-						node.nodeType === Node.ELEMENT_NODE ||
+					// A lone text node is scanned through its parent.
+					const element =
 						node.nodeType === Node.TEXT_NODE
+							? node.parentElement
+							: node;
+
+					if (
+						element?.nodeType === Node.ELEMENT_NODE &&
+						! this.mutationQueue.includes( element ) &&
+						! isExcluded(
+							element,
+							this.config.noTranslateClass,
+							this.config.excludedSelectors
+						)
 					) {
-						this.mutationQueue.push( node );
+						this.mutationQueue.push( element );
 					}
 				} );
 			} );
@@ -112,6 +161,11 @@ export class TranslationController {
 	 * cheap and avoids retranslating content that is already correct.
 	 */
 	async flushMutationQueue() {
+		// A switch is under way: it flushes the queue itself once finished.
+		if ( this.requestedLanguage !== this.currentLanguage ) {
+			return;
+		}
+
 		const nodes = this.mutationQueue.splice( 0 );
 
 		if (
@@ -125,6 +179,7 @@ export class TranslationController {
 			if ( node.isConnected ) {
 				// eslint-disable-next-line no-await-in-loop
 				await this.translateRoot( node, this.currentLanguage );
+				this.partlyApplied = false;
 			}
 		}
 	}
@@ -134,12 +189,21 @@ export class TranslationController {
 	 * place. Safe to call on the whole document or on a single freshly
 	 * inserted node.
 	 *
-	 * @param {Node}   root           Root node to scan and translate.
-	 * @param {string} targetLanguage Target BCP 47 code.
-	 * @param {number} [requestId]    Switch request this pass belongs to.
+	 * @param {Node}   root              Root node to scan and translate.
+	 * @param {string} targetLanguage    Target BCP 47 code.
+	 * @param {number} [requestId]       Switch request this pass belongs to.
+	 * @param {Object} [options]         `{ automatic, report }`: no click behind
+	 *                                   this request; tell listeners how far it is.
+	 * @param          options.automatic
+	 * @param          options.report
 	 * @return {Promise<boolean>} Whether translation actually happened.
 	 */
-	async translateRoot( root, targetLanguage, requestId = this.requestId ) {
+	async translateRoot(
+		root,
+		targetLanguage,
+		requestId = this.requestId,
+		{ automatic = false, report = false } = {}
+	) {
 		const groups = collectTranslatables(
 			root,
 			this.config.noTranslateClass,
@@ -153,15 +217,94 @@ export class TranslationController {
 
 		const resolved = await this.engines.resolve(
 			this.config.sourceLanguage,
-			targetLanguage
+			targetLanguage,
+			{ automatic }
 		);
 
 		if ( ! resolved || requestId !== this.requestId ) {
 			return false;
 		}
 
-		const texts = Array.from( groups.keys() );
+		const { engine } = resolved;
 
+		if ( ! engine.progressive ) {
+			return this.translateTexts(
+				Array.from( groups.keys() ),
+				groups,
+				engine,
+				targetLanguage,
+				requestId,
+				( ratio ) =>
+					this.emit( {
+						language: targetLanguage,
+						status: 'downloading',
+						progress: ratio,
+					} )
+			);
+		}
+
+		// Slower engine: show each batch as soon as it is ready.
+		const notify = ( progress ) => {
+			if ( report && requestId === this.requestId ) {
+				this.emit( {
+					language: targetLanguage,
+					status: 'translating',
+					progress,
+				} );
+			}
+		};
+		const ordered = orderByVisibility( groups );
+
+		notify( 0 );
+
+		for ( let i = 0; i < ordered.length; i += PROGRESSIVE_BATCH ) {
+			// eslint-disable-next-line no-await-in-loop
+			const applied = await this.translateTexts(
+				ordered.slice( i, i + PROGRESSIVE_BATCH ),
+				groups,
+				engine,
+				targetLanguage,
+				requestId,
+				( ratio ) => notify( ratio * LOADING_SHARE )
+			);
+
+			if ( ! applied ) {
+				return false;
+			}
+
+			this.partlyApplied = true;
+			notify(
+				LOADING_SHARE +
+					( 1 - LOADING_SHARE ) *
+						Math.min(
+							1,
+							( i + PROGRESSIVE_BATCH ) / ordered.length
+						)
+			);
+		}
+
+		return true;
+	}
+
+	/**
+	 * Translates some of the collected texts and writes them into the page.
+	 *
+	 * @param {string[]} texts          Source texts, keys of `groups`.
+	 * @param {Map}      groups         Source text → targets.
+	 * @param {Object}   engine         Translation engine.
+	 * @param {string}   targetLanguage Target BCP 47 code.
+	 * @param {number}   requestId      Switch request this pass belongs to.
+	 * @param {Function} onProgress     Engine loading progress.
+	 * @return {Promise<boolean>} Whether the texts were applied.
+	 */
+	async translateTexts(
+		texts,
+		groups,
+		engine,
+		targetLanguage,
+		requestId,
+		onProgress
+	) {
 		// Protected terms and case correction sit *above* the
 		// TranslationEngine abstraction: engines only ever see placeholder
 		// text and never know about brands/casing at all. Always translate
@@ -190,16 +333,11 @@ export class TranslationController {
 					)
 			);
 		const translate = ( batch ) =>
-			resolved.engine.translateBatch(
+			engine.translateBatch(
 				batch,
 				this.config.sourceLanguage,
 				targetLanguage,
-				( ratio ) =>
-					this.emit( {
-						language: targetLanguage,
-						status: 'downloading',
-						progress: ratio,
-					} )
+				onProgress
 			);
 
 		// Starts as the source text: whatever cannot be translated cleanly
@@ -328,10 +466,12 @@ export class TranslationController {
 	 * Switches the whole page to `targetLanguage`, or restores the original
 	 * source content when `targetLanguage` is the source language itself.
 	 *
-	 * @param {string} targetLanguage Target BCP 47 code.
+	 * @param {string}  targetLanguage      Target BCP 47 code.
+	 * @param {Object}  [options]           Options.
+	 * @param {boolean} [options.automatic] No click behind this switch.
 	 * @return {Promise<boolean>} Whether the switch succeeded.
 	 */
-	async setLanguage( targetLanguage ) {
+	async setLanguage( targetLanguage, { automatic = false } = {} ) {
 		const requestId = ++this.requestId;
 
 		this.requestedLanguage = targetLanguage;
@@ -339,17 +479,21 @@ export class TranslationController {
 
 		if ( targetLanguage === this.config.sourceLanguage ) {
 			restoreOriginals( this.registry );
+			this.partlyApplied = false;
 			this.currentLanguage = this.config.sourceLanguage;
 			this.emit( { language: this.currentLanguage, status: 'idle' } );
 			return true;
 		}
 
+		// From now on: what appears during the switch is translated after it.
+		this.startObserving();
 		this.emit( { language: targetLanguage, status: 'loading' } );
 
 		const success = await this.translateRoot(
 			document.body,
 			targetLanguage,
-			requestId
+			requestId,
+			{ automatic, report: true }
 		);
 
 		if ( requestId !== this.requestId ) {
@@ -358,10 +502,18 @@ export class TranslationController {
 		}
 
 		if ( success ) {
+			this.partlyApplied = false;
 			this.currentLanguage = targetLanguage;
-			this.startObserving();
 			this.emit( { language: targetLanguage, status: 'idle' } );
+			this.flushMutationQueue();
 		} else {
+			// Half a page in each language is worse than the original.
+			if ( this.partlyApplied ) {
+				restoreOriginals( this.registry );
+				this.partlyApplied = false;
+				this.currentLanguage = this.config.sourceLanguage;
+			}
+
 			this.requestedLanguage = this.currentLanguage;
 			this.lastFailedLanguage = targetLanguage;
 			this.emit( {
